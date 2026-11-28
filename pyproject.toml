@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wheel-release-audit"
+version = "0.1.0"
+description = "Compare declared installation metadata in two Python wheels without installing either."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["packaging>=24,<27"]
+
+[project.scripts]
+wheel-audit = "wheel_audit:main"
+
+[tool.setuptools]
+py-modules = ["wheel_audit"]

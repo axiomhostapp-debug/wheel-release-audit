@@ -1,0 +1,71 @@
+"""Integration checks using byte-for-byte upstream wheels."""
+import hashlib
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+FIXTURES = Path(__file__).parent / "fixtures"
+ROOT = FIXTURES.parent.parent
+
+
+def audit(before, after, *args):
+    return subprocess.run(
+        [sys.executable, "-m", "wheel_audit", str(FIXTURES / before), str(FIXTURES / after), *args],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+
+
+A, B = [f"click-{v}-py3-none-any.whl" for v in ("8.1.7", "8.2.1")]
+C, D = [f"requests-{v}-py3-none-any.whl" for v in ("2.31.0", "2.32.4")]
+
+
+class RealReleaseTests(unittest.TestCase):
+    def test_fixtures_match_index_hashes(self):
+        for item in json.loads((FIXTURES / "provenance.json").read_text()):
+            with self.subTest(file=item["file"]):
+                self.assertEqual(hashlib.sha256((FIXTURES / item["file"]).read_bytes()).hexdigest(),
+                                 item["sha256"])
+
+    def test_click_dependency_and_python_changes(self):
+        r = audit(A, B, "--format", "json", "--fail-on-change")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        d = json.loads(r.stdout)
+        self.assertTrue(d["requires_python_changed"])
+        self.assertEqual((d["before"]["requires_python"], d["after"]["requires_python"]),
+                         (">=3.7", ">=3.10"))
+        self.assertEqual(d["dependency_changes"], {
+            "importlib-metadata": {"removed": ['importlib-metadata ; python_version < "3.8"'], "added": []}
+        })
+
+    def test_requests_raises_python_without_dependency_drift(self):
+        r = audit(C, D, "--format", "json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(r.stdout)
+        self.assertEqual((d["before"]["requires_python"], d["after"]["requires_python"]),
+                         (">=3.7", ">=3.8"))
+        self.assertEqual(d["dependency_changes"], {})
+        self.assertEqual(d["tag_changes"], {"added": [], "removed": []})
+
+    def test_reverse_reports_added_not_removed(self):
+        r = audit(B, A, "--format", "json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["dependency_changes"]["importlib-metadata"],
+                         {"removed": [], "added": ['importlib-metadata ; python_version < "3.8"']})
+
+    def test_same_artifact_reports_no_difference(self):
+        r = audit(A, A, "--fail-on-change")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("No differences in the tracked metadata.", r.stdout)
+
+    def test_mismatched_projects_are_rejected(self):
+        r = audit(A, D)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("same project", r.stderr)
+        self.assertEqual(r.stdout, "")
+
+    def test_missing_input_is_rejected_without_traceback(self):
+        r = audit("click-0.0.0-py3-none-any.whl", B)
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("Traceback", r.stderr)
