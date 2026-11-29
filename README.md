@@ -24,6 +24,19 @@ For scripts, use `--format json`; reports have a top-level `schema_version`. Add
 
 Compare matching platform and Python builds when reviewing releases. Comparing different builds of the same version is allowed. Reordered declarations and duplicate lines do not create changes. This tool compares declarations; it does not solve dependencies, prove equivalent marker expressions, verify signatures, inspect source changes, or predict runtime compatibility. A clean report does not mean updating is safe. It only supports wheels; no source distributions.
 
+## Check a wheel before switching Python builds
+
+A Python version check alone will not tell you whether a binary wheel targets regular or free-threaded CPython. Compare the exact wheels your build installs, even if the package version is the same. After fetching the fixtures above, try these two [MarkupSafe 3.0.2 files](https://pypi.org/project/MarkupSafe/3.0.2/#files):
+
+```sh
+wheel-audit \
+  tests/fixtures/MarkupSafe-3.0.2-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl \
+  tests/fixtures/MarkupSafe-3.0.2-cp313-cp313t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl \
+  --format json --fail-on-change
+```
+
+Both declare Python 3.9 or newer and no dependencies. The report still exits with code 3: both Linux tags switch from the `cp313` ABI to `cp313t`. That tells you which artifact changed, not whether your whole application works in free-threaded mode.
+
 ## Reproduce the checks
 
 ```sh
@@ -31,4 +44,4 @@ python tests/fetch_wheels.py
 python -m unittest discover -s tests -v
 ```
 
-The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of four published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
+The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of six published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).

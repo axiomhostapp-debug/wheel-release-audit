@@ -20,6 +20,11 @@ def audit(before, after, *args):
 A, B = [f"click-{v}-py3-none-any.whl" for v in ("8.1.7", "8.2.1")]
 C, D = [f"requests-{v}-py3-none-any.whl" for v in ("2.31.0", "2.32.4")]
 
+MS_CPYTHON, MS_FREE_THREADED = [
+    f"MarkupSafe-3.0.2-cp313-{abi}-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+    for abi in ("cp313", "cp313t")
+]
+
 
 class RealReleaseTests(unittest.TestCase):
     def test_fixtures_match_index_hashes(self):
@@ -53,6 +58,21 @@ class RealReleaseTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["dependency_changes"]["importlib-metadata"],
                          {"removed": [], "added": ['importlib-metadata ; python_version < "3.8"']})
+
+    def test_same_version_detects_cpython_abi_change(self):
+        r = audit(MS_CPYTHON, MS_FREE_THREADED, "--format", "json", "--fail-on-change")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        d = json.loads(r.stdout)
+        self.assertEqual((d["before"]["version"], d["after"]["version"]), ("3.0.2", "3.0.2"))
+        self.assertEqual((d["before"]["requires_python"], d["after"]["requires_python"]),
+                         (">=3.9", ">=3.9"))
+        self.assertFalse(d["requires_python_changed"])
+        self.assertEqual(d["dependency_changes"], {})
+        self.assertEqual(d["extra_changes"], {"added": [], "removed": []})
+        self.assertEqual(d["tag_changes"], {
+            "removed": ["cp313-cp313-manylinux2014_x86_64", "cp313-cp313-manylinux_2_17_x86_64"],
+            "added": ["cp313-cp313t-manylinux2014_x86_64", "cp313-cp313t-manylinux_2_17_x86_64"],
+        })
 
     def test_same_artifact_reports_no_difference(self):
         r = audit(A, A, "--fail-on-change")
