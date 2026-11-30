@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 import sys
 from email import policy
 from email.parser import BytesParser
@@ -112,6 +113,25 @@ def compare(before, after):
     }
 
 
+def target_version(value):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", value):
+        raise argparse.ArgumentTypeError("use an exact stable version, e.g. 3.9.21")
+    try:
+        return Version(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("invalid target Python version") from exc
+
+
+def python_policy(version, report):
+    def status(which):
+        declaration = report[which]["requires_python"]
+        if declaration is None:
+            return "not-declared"
+        return "allowed" if version in SpecifierSet(declaration) else "excluded"
+
+    return {"version": str(version), "before": status("before"), "after": status("after")}
+
+
 def show(report):
     b, a = report["before"], report["after"]
     lines = [
@@ -130,6 +150,9 @@ def show(report):
                 lines.extend(f"  {symbol} {value}" for value in change[key])
     if len(lines) == 3:
         lines.append("No differences in the tracked metadata.")
+    if "python_target" in report:
+        t = report["python_target"]
+        lines.append(f"Python {t['version']} (Requires-Python only): {t['before']} -> {t['after']}")
     return "\n".join(lines)
 
 
@@ -140,16 +163,25 @@ def main(argv=None):
     p.add_argument("--format", choices=["text", "json"], default="text")
     p.add_argument("--fail-on-change", action="store_true",
                    help="return 3 on any tracked metadata difference")
+    p.add_argument("--target-python", type=target_version, metavar="X.Y.Z",
+                   help="evaluate Requires-Python for an exact stable version")
+    p.add_argument("--require-target-python", action="store_true",
+                   help="return 3 unless the candidate explicitly allows the target")
     args = p.parse_args(argv)
+    if args.require_target_python and args.target_python is None:
+        p.error("--require-target-python requires --target-python")
     try:
         report = compare(read(args.before), read(args.after))
+        if args.target_python is not None:
+            report["python_target"] = python_policy(args.target_python, report)
     except (OSError, ValueError, BadZipFile, NotImplementedError, RuntimeError) as exc:
         print(f"wheel-audit: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, ensure_ascii=True) if args.format == "json" else show(report))
     changed = report["requires_python_changed"] or report["dependency_changes"] or any(
         report[k][d] for k in ("tag_changes", "extra_changes") for d in ("added", "removed"))
-    return 3 if args.fail_on_change and changed else 0
+    policy_failed = args.require_target_python and report["python_target"]["after"] != "allowed"
+    return 3 if policy_failed or (args.fail_on_change and changed) else 0
 
 
 if __name__ == "__main__":

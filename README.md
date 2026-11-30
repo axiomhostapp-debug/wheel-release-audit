@@ -37,6 +37,31 @@ wheel-audit \
 
 Both declare Python 3.9 or newer and no dependencies. The report still exits with code 3: both Linux tags switch from the `cp313` ABI to `cp313t`. That tells you which artifact changed, not whether your whole application works in free-threaded mode.
 
+## Gate an upgrade against a deployed Python version
+
+If your operations scripts still run on Python 3.9.21, check the candidate wheel
+against that exact version without installing it or running a Python 3.9 job:
+
+```sh
+wheel-audit tests/fixtures/boto3-1.42.97-py3-none-any.whl \
+  tests/fixtures/boto3-1.43.0-py3-none-any.whl \
+  --target-python 3.9.21 --require-target-python
+```
+
+Boto3 1.42.97 declares Python 3.9 or later. Boto3 1.43.0 raises that to
+3.10, so this command exits 3. Changing the target to 3.10.0 passes the
+Python policy, even though the dependency declarations also change.
+
+Use a stable `major.minor.patch` value. `--target-python` alone adds the
+before and after results to the report and does not change the exit status.
+With `--require-target-python`, a candidate that excludes the target or
+does not declare `Requires-Python` exits 3. This is intentionally stricter
+than pip when the field is missing. In JSON, requested results appear under
+`python_target` as `version`, `before`, and `after`. If you also set
+`--fail-on-change`, either gate can fail. This checks the publisher's
+[Python version declaration](https://packaging.python.org/en/latest/specifications/core-metadata/#requires-python)
+only, not wheel tags, dependencies, or runtime compatibility.
+
 ## Reproduce the checks
 
 ```sh
@@ -44,4 +69,4 @@ python tests/fetch_wheels.py
 python -m unittest discover -s tests -v
 ```
 
-The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of six published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
+The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of nine published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
