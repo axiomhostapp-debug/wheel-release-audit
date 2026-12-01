@@ -9,6 +9,7 @@ from email.parser import BytesParser
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
+from packaging.markers import UndefinedComparison, default_environment
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name, parse_wheel_filename
@@ -132,6 +133,42 @@ def python_policy(version, report):
     return {"version": str(version), "before": status("before"), "after": status("after")}
 
 
+def extra_name(value):
+    try:
+        return canonicalize_name(value, validate=True)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("invalid extra name") from exc
+
+
+def applicable_dependencies(wheel, extras, environment):
+    missing = sorted(extras - set(wheel["extras"]))
+    # A requested extra adds its requirements to the base install.
+    contexts = ["", *sorted(extras - set(missing))]
+    active = set()
+    for declarations in wheel["dependencies"].values():
+        for declaration in declarations:
+            req = Requirement(declaration)
+            if req.marker is None or any(
+                req.marker.evaluate({**environment, "extra": extra}) for extra in contexts
+            ):
+                req.marker = None
+                active.add(str(req))
+    return sorted(active), missing
+
+
+def dependency_scope(before, after, extras):
+    environment = default_environment()
+    old, missing_old = applicable_dependencies(before, extras, environment)
+    new, missing_new = applicable_dependencies(after, extras, environment)
+    return {
+        "environment": environment,
+        "requested_extras": sorted(extras),
+        "before": {"requirements": old, "missing_extras": missing_old},
+        "after": {"requirements": new, "missing_extras": missing_new},
+        "changes": delta(old, new),
+    }
+
+
 def show(report):
     b, a = report["before"], report["after"]
     lines = [
@@ -153,6 +190,20 @@ def show(report):
     if "python_target" in report:
         t = report["python_target"]
         lines.append(f"Python {t['version']} (Requires-Python only): {t['before']} -> {t['after']}")
+    if "active_dependencies" in report:
+        scope = report["active_dependencies"]
+        env = scope["environment"]
+        requested = ", ".join(scope["requested_extras"]) or "(none)"
+        lines.append(f"Applicable requirements on this interpreter "
+                     f"({env['implementation_name']} {env['python_full_version']}, "
+                     f"{env['sys_platform']}/{env['platform_machine']}); extras: {requested}")
+        for side in ("before", "after"):
+            if scope[side]["missing_extras"]:
+                lines.append(f"  Extras not declared {side}: " + ", ".join(scope[side]["missing_extras"]))
+        if not any(scope["changes"].values()):
+            lines.append("  No applicable requirement changes.")
+        for key, symbol in [("removed", "-"), ("added", "+")]:
+            lines.extend(f"  {symbol} {value}" for value in scope["changes"][key])
     return "\n".join(lines)
 
 
@@ -167,14 +218,23 @@ def main(argv=None):
                    help="evaluate Requires-Python for an exact stable version")
     p.add_argument("--require-target-python", action="store_true",
                    help="return 3 unless the candidate explicitly allows the target")
+    p.add_argument("--active-deps", action="store_true",
+                   help="also compare requirements applicable on the running interpreter")
+    p.add_argument("--extra", action="append", type=extra_name, default=[],
+                   help="include a named extra in --active-deps (repeatable)")
     args = p.parse_args(argv)
+    if args.extra and not args.active_deps:
+        p.error("--extra requires --active-deps")
     if args.require_target_python and args.target_python is None:
         p.error("--require-target-python requires --target-python")
     try:
-        report = compare(read(args.before), read(args.after))
+        before, after = read(args.before), read(args.after)
+        report = compare(before, after)
+        if args.active_deps:
+            report["active_dependencies"] = dependency_scope(before, after, set(args.extra))
         if args.target_python is not None:
             report["python_target"] = python_policy(args.target_python, report)
-    except (OSError, ValueError, BadZipFile, NotImplementedError, RuntimeError) as exc:
+    except (OSError, ValueError, BadZipFile, NotImplementedError, RuntimeError, UndefinedComparison) as exc:
         print(f"wheel-audit: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, ensure_ascii=True) if args.format == "json" else show(report))

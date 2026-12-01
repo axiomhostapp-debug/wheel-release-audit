@@ -21,6 +21,7 @@ A, B = [f"click-{v}-py3-none-any.whl" for v in ("8.1.7", "8.2.1")]
 C, D = [f"requests-{v}-py3-none-any.whl" for v in ("2.31.0", "2.32.4")]
 
 BOTO_OLD, BOTO_NEW = [f"boto3-{v}-py3-none-any.whl" for v in ("1.42.97", "1.43.0")]
+URLLIB_OLD, URLLIB_NEW = [f"urllib3-{v}-py3-none-any.whl" for v in ("2.5.0", "2.6.0")]
 
 MS_CPYTHON, MS_FREE_THREADED = [
     f"MarkupSafe-3.0.2-cp313-{abi}-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
@@ -131,3 +132,49 @@ class RealReleaseTests(unittest.TestCase):
         self.assertEqual(r.returncode, 3, r.stderr)
         self.assertEqual(json.loads(r.stdout)["python_target"],
                          {"version": "3.9.21", "before": "allowed", "after": "not-declared"})
+
+    def test_urllib3_base_install_has_no_applicable_dependency_change(self):
+        result = audit(URLLIB_OLD, URLLIB_NEW, "--active-deps", "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertIn("zstandard", report["dependency_changes"])
+        self.assertIn("backports-zstd", report["dependency_changes"])
+        scope = report["active_dependencies"]
+        self.assertEqual(scope["changes"], {"removed": [], "added": []})
+        self.assertEqual(scope["after"]["requirements"], [])
+        self.assertEqual(scope["requested_extras"], [])
+        self.assertNotIn("active_dependencies",
+                         json.loads(audit(URLLIB_OLD, URLLIB_NEW, "--format", "json").stdout))
+
+    def test_urllib3_zstd_extra_before_and_after_python_314(self):
+        result = audit(URLLIB_OLD, URLLIB_NEW, "--active-deps", "--extra", "ZSTD", "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        scope = json.loads(result.stdout)["active_dependencies"]
+        self.assertEqual(scope["environment"]["python_version"],
+                         f"{sys.version_info.major}.{sys.version_info.minor}")
+        self.assertEqual(scope["requested_extras"], ["zstd"])
+        expected = ["backports-zstd>=1.0.0"] if sys.version_info[:2] < (3, 14) else []
+        self.assertEqual(scope["before"], {"requirements": ["zstandard>=0.18.0"], "missing_extras": []})
+        self.assertEqual(scope["after"], {"requirements": expected, "missing_extras": []})
+        self.assertEqual(scope["changes"], {"removed": ["zstandard>=0.18.0"], "added": expected})
+
+    def test_extras_merge_and_missing_are_reported(self):
+        result = audit(URLLIB_OLD, URLLIB_NEW, "--active-deps", "--extra", "ZSTD",
+                       "--extra", "h2", "--extra", "zstd", "--extra", "not-provided",
+                       "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        scope = json.loads(result.stdout)["active_dependencies"]
+        self.assertEqual(scope["requested_extras"], ["h2", "not-provided", "zstd"])
+        for side in ("before", "after"):
+            self.assertIn("h2<5,>=4", scope[side]["requirements"])
+            self.assertEqual(scope[side]["missing_extras"], ["not-provided"])
+        self.assertNotIn("h2<5,>=4", scope["changes"]["added"])
+
+    def test_scope_validates_arguments_and_does_not_replace_diff_gate(self):
+        for args in (("--extra", "zstd"), ("--active-deps", "--extra", "not an extra")):
+            result = audit(URLLIB_OLD, URLLIB_NEW, *args)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+        result = audit(URLLIB_OLD, URLLIB_NEW, "--active-deps", "--fail-on-change")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("No applicable requirement changes.", result.stdout)

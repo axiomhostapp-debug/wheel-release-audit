@@ -62,6 +62,33 @@ than pip when the field is missing. In JSON, requested results appear under
 [Python version declaration](https://packaging.python.org/en/latest/specifications/core-metadata/#requires-python)
 only, not wheel tags, dependencies, or runtime compatibility.
 
+## See which direct requirements apply to your build
+
+Package reviewers can use `--active-deps` to see whether a change applies to
+the Python environment running the command. Add `--extra` for every extra
+you ship. For example, an upgrade from [urllib3 2.5.0](https://pypi.org/project/urllib3/2.5.0/)
+to [2.6.0](https://pypi.org/project/urllib3/2.6.0/) changes the dependency for
+Zstandard support but does not add a dependency to a base install:
+
+```sh
+wheel-audit tests/fixtures/urllib3-2.5.0-py3-none-any.whl \
+  tests/fixtures/urllib3-2.6.0-py3-none-any.whl --active-deps --extra zstd
+```
+
+On CPython 3.13, the applicable change is from `zstandard` to
+`backports-zstd`. On CPython 3.14, the newer wheel declares no extra package
+for Zstandard. Omit `--extra zstd` and neither package appears in the
+applicable list. These older versions illustrate the metadata change, not a
+recommendation to install them.
+
+Run the tool in the interpreter and platform you deploy. The report is
+labeled with the running environment, and a requested extra a wheel does
+not advertise is reported separately. This view is independent of
+`--target-python`, which checks only the version declaration. It evaluates
+direct metadata markers and neither resolves versions nor verifies installs.
+The full metadata diff and `--fail-on-change` still cover all declarations.
+The optional JSON field is `active_dependencies`.
+
 ## Reproduce the checks
 
 ```sh
@@ -69,4 +96,4 @@ python tests/fetch_wheels.py
 python -m unittest discover -s tests -v
 ```
 
-The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of nine published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
+The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of eleven published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
