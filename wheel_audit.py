@@ -4,9 +4,11 @@ import hashlib
 import json
 import re
 import sys
+from collections import Counter
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
+from stat import S_IFMT, S_IFREG
 from zipfile import BadZipFile, ZipFile
 
 from packaging.markers import UndefinedComparison, default_environment
@@ -39,7 +41,46 @@ def one(msg, key, required=False):
     return value
 
 
-def read(path):
+def license_metadata(msg, entry, entries, metadata_version):
+    metadata_version = Version(metadata_version)
+    expression = one(msg, "License-Expression")
+    declared = sorted({str(v).strip() for v in msg.get_all("License-File", [])})
+    files = {}
+    if metadata_version >= Version("2.4"):
+        names = Counter(e.filename for e in entries)
+        plain_names = {
+            e.filename for e in entries
+            if not e.is_dir() and S_IFMT(e.external_attr >> 16) in (0, S_IFREG)
+        }
+        prefix = entry.filename.rsplit("/", 1)[0] + "/licenses/"
+        for path in declared:
+            if ("\\" in path or any(ord(c) < 32 or ord(c) == 127 for c in path)
+                    or re.match(r"^[A-Za-z]:", path)
+                    or any(p in ("", ".", "..") for p in path.split("/"))):
+                raise ValueError("invalid relative License-File path")
+            target = prefix + path
+            if names[target] > 1:
+                files[path] = "duplicate"
+            elif target in plain_names:
+                files[path] = "present"
+            elif names[target]:
+                files[path] = "not-a-regular-file"
+            else:
+                files[path] = "missing"
+    else:
+        # Older metadata did not specify the current wheel placement rule.
+        files = dict.fromkeys(declared, "legacy-location-not-checked")
+    return {
+        "metadata_version": str(metadata_version),
+        "expression": expression,
+        "legacy_license_field_present": bool(msg.get_all("License")),
+        "legacy_classifiers": sorted({str(v).strip() for v in msg.get_all("Classifier", [])
+                                       if str(v).startswith("License ::")}),
+        "declared_files": files,
+    }
+
+
+def read(path, include_licenses=False):
     name, version, build, tags = parse_wheel_filename(path.name)
     with path.open("rb") as stream:
         if stream.seek(0, 2) > MAX_WHEEL:
@@ -70,7 +111,7 @@ def read(path):
     msg = BytesParser(policy=policy.default).parsebytes(raw)
     if msg.defects:
         raise ValueError("malformed metadata headers")
-    one(msg, "Metadata-Version", True)
+    metadata_version = one(msg, "Metadata-Version", True)
     if canonicalize_name(one(msg, "Name", True)) != name or Version(one(msg, "Version", True)) != version:
         raise ValueError("metadata identity does not match wheel filename")
     raw_python = one(msg, "Requires-Python")
@@ -84,13 +125,17 @@ def read(path):
         constraint = (f" @ {req.url}" if req.url else str(req.specifier))
         marker = f" ; {req.marker}" if req.marker else ""
         deps.setdefault(dependency, set()).add(dependency + suffix + constraint + marker)
-    return {
+    result = {
         "file": path.name, "sha256": sha, "name": name, "version": str(version),
         "build": list(build), "requires_python": requires_python,
         "tags": sorted(map(str, tags)),
         "extras": sorted({canonicalize_name(str(e).strip()) for e in msg.get_all("Provides-Extra", [])}),
         "dependencies": {k: sorted(v) for k, v in sorted(deps.items())},
     }
+
+    if include_licenses:
+        result["license"] = license_metadata(msg, entry, entries, metadata_version)
+    return result
 
 
 def delta(before, after):
@@ -105,8 +150,8 @@ def compare(before, after):
                if old.get(k) != new.get(k)}
     return {
         "schema_version": 1,
-        "before": {k: v for k, v in before.items() if k != "dependencies"},
-        "after": {k: v for k, v in after.items() if k != "dependencies"},
+        "before": {k: v for k, v in before.items() if k not in ("dependencies", "license")},
+        "after": {k: v for k, v in after.items() if k not in ("dependencies", "license")},
         "requires_python_changed": before["requires_python"] != after["requires_python"],
         "tag_changes": delta(before["tags"], after["tags"]),
         "extra_changes": delta(before["extras"], after["extras"]),
@@ -169,6 +214,19 @@ def dependency_scope(before, after, extras):
     }
 
 
+def license_scope(before, after):
+    old, new = before["license"], after["license"]
+    return {
+        "before": old, "after": new,
+        "expression_changed": old["expression"] != new["expression"],
+        "legacy_license_field_presence_changed": (
+            old["legacy_license_field_present"] != new["legacy_license_field_present"]
+        ),
+        "legacy_classifier_changes": delta(old["legacy_classifiers"], new["legacy_classifiers"]),
+        "declared_file_changes": delta(old["declared_files"], new["declared_files"]),
+    }
+
+
 def show(report):
     b, a = report["before"], report["after"]
     lines = [
@@ -186,7 +244,8 @@ def show(report):
             for key, symbol in [("removed", "-"), ("added", "+")]:
                 lines.extend(f"  {symbol} {value}" for value in change[key])
     if len(lines) == 3:
-        lines.append("No differences in the tracked metadata.")
+        lines.append("No differences in the installation metadata." if "license_metadata" in report
+                     else "No differences in the tracked metadata.")
     if "python_target" in report:
         t = report["python_target"]
         lines.append(f"Python {t['version']} (Requires-Python only): {t['before']} -> {t['after']}")
@@ -204,6 +263,20 @@ def show(report):
             lines.append("  No applicable requirement changes.")
         for key, symbol in [("removed", "-"), ("added", "+")]:
             lines.extend(f"  {symbol} {value}" for value in scope["changes"][key])
+    if "license_metadata" in report:
+        scope = report["license_metadata"]
+        lines.append("License metadata as declared (not a license determination):")
+        for side in ("before", "after"):
+            info = scope[side]
+            expression = (json.dumps(info["expression"]) if info["expression"] is not None
+                          else "(not declared)")
+            legacy = "yes" if info["legacy_license_field_present"] else "no"
+            lines.append(f"  {side} (metadata {info['metadata_version']}): {expression}")
+            lines.append(f"    Legacy License field present: {legacy}")
+            for classifier in info["legacy_classifiers"]:
+                lines.append(f"    {json.dumps(classifier)}")
+            for path, status in info["declared_files"].items():
+                lines.append(f"    {json.dumps(path)}: {status}")
     return "\n".join(lines)
 
 
@@ -222,14 +295,19 @@ def main(argv=None):
                    help="also compare requirements applicable on the running interpreter")
     p.add_argument("--extra", action="append", type=extra_name, default=[],
                    help="include a named extra in --active-deps (repeatable)")
+    p.add_argument("--license-metadata", action="store_true",
+                   help="also report license declarations and declared file placement")
     args = p.parse_args(argv)
     if args.extra and not args.active_deps:
         p.error("--extra requires --active-deps")
     if args.require_target_python and args.target_python is None:
         p.error("--require-target-python requires --target-python")
     try:
-        before, after = read(args.before), read(args.after)
+        before = read(args.before, args.license_metadata)
+        after = read(args.after, args.license_metadata)
         report = compare(before, after)
+        if args.license_metadata:
+            report["license_metadata"] = license_scope(before, after)
         if args.active_deps:
             report["active_dependencies"] = dependency_scope(before, after, set(args.extra))
         if args.target_python is not None:

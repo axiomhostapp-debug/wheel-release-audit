@@ -178,3 +178,30 @@ class RealReleaseTests(unittest.TestCase):
         result = audit(URLLIB_OLD, URLLIB_NEW, "--active-deps", "--fail-on-change")
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn("No applicable requirement changes.", result.stdout)
+
+    def test_packaging_adopts_structured_license_without_removing_files(self):
+        old, new = [f"packaging-{v}-py3-none-any.whl" for v in ("25.0", "26.0")]
+        result = audit(old, new, "--license-metadata", "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        license_report = json.loads(result.stdout)["license_metadata"]
+        self.assertTrue(license_report["expression_changed"])
+        self.assertIsNone(license_report["before"]["expression"])
+        self.assertEqual(license_report["after"]["expression"], "Apache-2.0 OR BSD-2-Clause")
+        expected = dict.fromkeys(("LICENSE", "LICENSE.APACHE", "LICENSE.BSD"), "present")
+        self.assertEqual(license_report["before"]["declared_files"], expected)
+        self.assertEqual(license_report["after"]["declared_files"], expected)
+        self.assertEqual(license_report["declared_file_changes"], {"added": [], "removed": []})
+        self.assertNotIn("license_metadata", json.loads(audit(old, new, "--format", "json").stdout))
+        text_result = audit(old, new, "--license-metadata")
+        self.assertIn("not a license determination", text_result.stdout)
+        self.assertIn('"LICENSE.APACHE": present', text_result.stdout)
+
+    def test_legacy_requests_wheel_is_not_reported_as_missing_modern_files(self):
+        old = "requests-2.18.4-py2.py3-none-any.whl"
+        result = audit(old, C, "--license-metadata", "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        before = json.loads(result.stdout)["license_metadata"]["before"]
+        self.assertIsNone(before["expression"])
+        self.assertTrue(before["legacy_license_field_present"])
+        self.assertIn("License :: OSI Approved :: Apache Software License", before["legacy_classifiers"])
+        self.assertNotIn("missing", before["declared_files"].values())

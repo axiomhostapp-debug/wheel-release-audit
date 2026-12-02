@@ -89,6 +89,26 @@ direct metadata markers and neither resolves versions nor verifies installs.
 The full metadata diff and `--fail-on-change` still cover all declarations.
 The optional JSON field is `active_dependencies`.
 
+## Review a wheel’s license declarations
+
+A release can add an SPDX expression without changing the license files it
+ships. For example, the original [packaging 25.0](https://pypi.org/project/packaging/25.0/#files)
+and [26.0](https://pypi.org/project/packaging/26.0/#files) wheels both contain
+three declared license files, but only 26.0 declares the SPDX expression.
+
+```sh
+wheel-audit tests/fixtures/packaging-25.0-py3-none-any.whl \
+  tests/fixtures/packaging-26.0-py3-none-any.whl --license-metadata
+```
+
+This view shows the expression as written, whether the legacy License field
+is present, legacy license classifiers, and each declared file. For metadata
+2.4 and later, a declared file must be a regular archive entry at its exact
+path under `.dist-info/licenses/`. Older placement is not checked. The
+optional JSON key is `license_metadata`. This report does not affect
+`--fail-on-change`, validate SPDX syntax, compare license file contents, or
+determine the legal license. An added expression does not prove relicensing.
+
 ## Reproduce the checks
 
 ```sh
@@ -96,4 +116,4 @@ python tests/fetch_wheels.py
 python -m unittest discover -s tests -v
 ```
 
-The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of eleven published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
+The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of thirteen published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
