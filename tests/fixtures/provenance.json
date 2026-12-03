@@ -63,5 +63,25 @@
     "file": "packaging-26.0-py3-none-any.whl",
     "url": "https://files.pythonhosted.org/packages/b7/b9/c538f279a4e237a006a2c98387d081e9eb060d203d8ed34467cc0f0b9b53/packaging-26.0-py3-none-any.whl",
     "sha256": "b36f1fef9334a5588b4166f8bcd26a14e521f2b55e6b9de3aaa80d3ff7a37529"
+  },
+  {
+    "file": "huggingface_hub-0.36.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/cb/bd/1a875e0d592d447cbc02805fd3fe0f497714d6a2583f59d14fa9ebad96eb/huggingface_hub-0.36.0-py3-none-any.whl",
+    "sha256": "7bcc9ad17d5b3f07b57c78e79d527102d08313caa278a641993acddcb894548d"
+  },
+  {
+    "file": "huggingface_hub-1.0.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/6e/5a/221bb56bff551f5f5652c2a0bcb56ad347b8e1f13e95709b3bb9b8a6e545/huggingface_hub-1.0.0-py3-none-any.whl",
+    "sha256": "0f444cfc18ab3e40007a2ba0aa8649389430255c23a2e5f280d43bbcff40e276"
+  },
+  {
+    "file": "pytest-5.4.3-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/9f/f3/0a83558da436a081344aa6c8b85ea5b5f05071214106036ce341b7769b0b/pytest-5.4.3-py3-none-any.whl",
+    "sha256": "5c0db86b698e8f170ba4582a492248919255fcd4c79b1ee64ace34301fb589a1"
+  },
+  {
+    "file": "pytest-6.0.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/3f/ec/ffbc98bbff5c89306ccf60d5ed45889cb7e01aaae568e54036b24673286a/pytest-6.0.0-py3-none-any.whl",
+    "sha256": "869ec27f9b89964ccfe4fbdd5ccb8d3f285aaa3e9aa16a8491b9c8829148c230"
   }
 ]

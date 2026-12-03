@@ -117,3 +117,28 @@ python -m unittest discover -s tests -v
 ```
 
 The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of thirteen published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
+
+### Check command changes before upgrading
+
+If scripts, cron jobs or CI call a command installed by a Python package, compare
+the wheel's command declarations before upgrading:
+
+```sh
+wheel-audit old.whl new.whl --console-scripts
+wheel-audit old.whl new.whl --fail-on-console-change --format json
+```
+
+The optional comparison reports added, removed and retargeted commands in
+`[console_scripts]`. For example, Hugging Face Hub 1.0.0 no longer declares
+`huggingface-cli`; it still declares `hf` and `tiny-agents`. In pytest
+6.0.0 both command names stayed the same while their targets changed from
+`pytest:main` to `pytest:console_main`.
+
+The console-specific gate implies the comparison and returns 3 when one of
+those changes is found. The default report and `--fail-on-change` retain
+their existing scope. These flags inspect the
+[entry point declarations](https://packaging.python.org/en/latest/specifications/entry-points/)
+only. They do not install either wheel, import target code, check whether a
+target is callable, or cover GUI scripts, plugin groups, and scripts shipped
+outside this metadata. A missing file is reported separately from a parsed
+file; malformed input returns 2.

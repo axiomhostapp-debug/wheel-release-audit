@@ -1,5 +1,6 @@
 """Compare the declared installation metadata of two Python wheels."""
 import argparse
+import configparser
 import hashlib
 import json
 import re
@@ -80,7 +81,43 @@ def license_metadata(msg, entry, entries, metadata_version):
     }
 
 
-def read(path, include_licenses=False):
+def console_entries(wheel, entries, metadata):
+    path = metadata.filename.rsplit("/", 1)[0] + "/entry_points.txt"
+    matches = [e for e in entries if e.filename == path]
+    if not matches:
+        return {"status": "no-entry-points-file", "scripts": {}}
+    if len(matches) != 1:
+        raise ValueError("duplicate entry_points.txt")
+    entry = matches[0]
+    if S_IFMT(entry.external_attr >> 16) not in (0, S_IFREG):
+        raise ValueError("entry_points.txt must be a regular file")
+    if entry.file_size > MAX_METADATA:
+        raise ValueError("entry_points.txt exceeds the 2 MiB limit")
+    with wheel.open(entry) as stream:
+        raw = stream.read(MAX_METADATA + 1)
+    if len(raw) > MAX_METADATA:
+        raise ValueError("entry_points.txt exceeds the 2 MiB limit")
+    parser = configparser.ConfigParser(
+        interpolation=None, delimiters=("=",), empty_lines_in_values=False,
+    )
+    parser.optionxform = str  # The packaging specification makes names case-sensitive.
+    try:
+        parser.read_string(raw.decode("utf-8"))
+    except (UnicodeError, configparser.Error) as exc:
+        raise ValueError("malformed entry_points.txt") from exc
+    if parser.defaults():
+        raise ValueError("entry_points.txt must not define defaults")
+    scripts = {}
+    section = parser["console_scripts"] if parser.has_section("console_scripts") else {}
+    for name, target in section.items():
+        value = target.strip()
+        if not value or any(ord(ch) < 32 or ord(ch) == 127 for ch in name + value):
+            raise ValueError("invalid console_scripts declaration")
+        scripts[name] = value
+    return {"status": "parsed", "scripts": dict(sorted(scripts.items()))}
+
+
+def read(path, include_licenses=False, include_scripts=False):
     name, version, build, tags = parse_wheel_filename(path.name)
     with path.open("rb") as stream:
         if stream.seek(0, 2) > MAX_WHEEL:
@@ -108,6 +145,8 @@ def read(path, include_licenses=False):
                 raw = mf.read(MAX_METADATA + 1)
             if len(raw) > MAX_METADATA:
                 raise ValueError("METADATA exceeds the 2 MiB limit")
+            if include_scripts:
+                commands = console_entries(wheel, entries, entry)
     msg = BytesParser(policy=policy.default).parsebytes(raw)
     if msg.defects:
         raise ValueError("malformed metadata headers")
@@ -135,6 +174,8 @@ def read(path, include_licenses=False):
 
     if include_licenses:
         result["license"] = license_metadata(msg, entry, entries, metadata_version)
+    if include_scripts:
+        result["console_scripts"] = commands
     return result
 
 
@@ -150,8 +191,8 @@ def compare(before, after):
                if old.get(k) != new.get(k)}
     return {
         "schema_version": 1,
-        "before": {k: v for k, v in before.items() if k not in ("dependencies", "license")},
-        "after": {k: v for k, v in after.items() if k not in ("dependencies", "license")},
+        "before": {k: v for k, v in before.items() if k not in ("dependencies", "license", "console_scripts")},
+        "after": {k: v for k, v in after.items() if k not in ("dependencies", "license", "console_scripts")},
         "requires_python_changed": before["requires_python"] != after["requires_python"],
         "tag_changes": delta(before["tags"], after["tags"]),
         "extra_changes": delta(before["extras"], after["extras"]),
@@ -227,6 +268,16 @@ def license_scope(before, after):
     }
 
 
+def console_scope(before, after):
+    old, new = before["console_scripts"], after["console_scripts"]
+    a, b = old["scripts"], new["scripts"]
+    return {"before": old, "after": new,
+            "added": {k: b[k] for k in sorted(b.keys() - a.keys())},
+            "removed": {k: a[k] for k in sorted(a.keys() - b.keys())},
+            "retargeted": {k: {"before": a[k], "after": b[k]} for k in sorted(a.keys() & b.keys())
+                           if a[k] != b[k]}}
+
+
 def show(report):
     b, a = report["before"], report["after"]
     lines = [
@@ -244,7 +295,7 @@ def show(report):
             for key, symbol in [("removed", "-"), ("added", "+")]:
                 lines.extend(f"  {symbol} {value}" for value in change[key])
     if len(lines) == 3:
-        lines.append("No differences in the installation metadata." if "license_metadata" in report
+        lines.append("No differences in the installation metadata." if "license_metadata" in report or "console_scripts" in report
                      else "No differences in the tracked metadata.")
     if "python_target" in report:
         t = report["python_target"]
@@ -277,6 +328,19 @@ def show(report):
                 lines.append(f"    {json.dumps(classifier)}")
             for path, status in info["declared_files"].items():
                 lines.append(f"    {json.dumps(path)}: {status}")
+    if "console_scripts" in report:
+        scope = report["console_scripts"]
+        lines.append("Console scripts declared in entry_points.txt:")
+        for side in ("before", "after"):
+            lines.append(f"  {side}: {scope[side]['status']}")
+        if not any(scope[k] for k in ("added", "removed", "retargeted")):
+            lines.append("  No declared command changes.")
+        for key, symbol in [("removed", "-"), ("added", "+")]:
+            for name, target in scope[key].items():
+                lines.append(f"  {symbol} {json.dumps(name)} = {json.dumps(target)}")
+        for name, targets in scope["retargeted"].items():
+            lines.append(f"  ~ {json.dumps(name)}: {json.dumps(targets['before'])} -> "
+                         f"{json.dumps(targets['after'])}")
     return "\n".join(lines)
 
 
@@ -297,15 +361,22 @@ def main(argv=None):
                    help="include a named extra in --active-deps (repeatable)")
     p.add_argument("--license-metadata", action="store_true",
                    help="also report license declarations and declared file placement")
+    p.add_argument("--console-scripts", action="store_true",
+                   help="compare commands declared in wheel entry_points.txt")
+    p.add_argument("--fail-on-console-change", action="store_true",
+                   help="return 3 if a declared console command is added, removed, or retargeted")
     args = p.parse_args(argv)
+    include_scripts = args.console_scripts or args.fail_on_console_change
     if args.extra and not args.active_deps:
         p.error("--extra requires --active-deps")
     if args.require_target_python and args.target_python is None:
         p.error("--require-target-python requires --target-python")
     try:
-        before = read(args.before, args.license_metadata)
-        after = read(args.after, args.license_metadata)
+        before = read(args.before, args.license_metadata, include_scripts)
+        after = read(args.after, args.license_metadata, include_scripts)
         report = compare(before, after)
+        if include_scripts:
+            report["console_scripts"] = console_scope(before, after)
         if args.license_metadata:
             report["license_metadata"] = license_scope(before, after)
         if args.active_deps:
@@ -319,7 +390,9 @@ def main(argv=None):
     changed = report["requires_python_changed"] or report["dependency_changes"] or any(
         report[k][d] for k in ("tag_changes", "extra_changes") for d in ("added", "removed"))
     policy_failed = args.require_target_python and report["python_target"]["after"] != "allowed"
-    return 3 if policy_failed or (args.fail_on_change and changed) else 0
+    console_failed = args.fail_on_console_change and any(
+        report["console_scripts"][k] for k in ("added", "removed", "retargeted"))
+    return 3 if policy_failed or console_failed or (args.fail_on_change and changed) else 0
 
 
 if __name__ == "__main__":
