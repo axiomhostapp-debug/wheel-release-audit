@@ -12,6 +12,7 @@ dependencies = ["packaging>=24,<27"]
 
 [project.scripts]
 wheel-audit = "wheel_audit:main"
+wheel-coverage = "wheel_coverage:main"
 
 [tool.setuptools]
-py-modules = ["wheel_audit"]
+py-modules = ["wheel_audit", "wheel_coverage"]

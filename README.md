@@ -142,3 +142,20 @@ only. They do not install either wheel, import target code, check whether a
 target is callable, or cover GUI scripts, plugin groups, and scripts shipped
 outside this metadata. A missing file is reported separately from a parsed
 file; malformed input returns 2.
+
+## Check whether a release dropped a deployment target
+
+`wheel-coverage` compares two saved PyPI version JSON responses. It does not download or install wheels. For example, PyPI's PyTorch 2.2.2 release included a CPython 3.11 wheel for Intel Macs, but 2.3.0 did not:
+
+```sh
+curl -fsS https://pypi.org/pypi/torch/2.2.2/json -o torch-old.json
+curl -fsS https://pypi.org/pypi/torch/2.3.0/json -o torch-new.json
+wheel-coverage torch-old.json torch-new.json --python 3.11.9 \
+  --tag cp311-none-macosx_10_9_x86_64 --fail-on-loss
+```
+
+Give one exact Python version and the accepted wheel tags for **one** target. Repeat `--tag` for alternatives accepted by that same machine (for example, an ABI-compatible or pure Python wheel). Run separately for other machines. On the actual target, `python -m pip debug --verbose` can help identify its accepted tags. An incomplete tag list can report a loss even though another compatible wheel exists.
+
+The report shows eligible wheel filenames, matching files excluded because they were yanked or declared an incompatible Python version, and whether coverage was retained, lost, gained, or unavailable in both releases. A missing file-level Python restriction is treated as no declared restriction. Source archives, other indexes, dependencies, and whether code runs after installation are outside the check.
+
+The command exits with status 3 only for a loss with `--fail-on-loss`. It exits with status 2 for invalid input. The existing `wheel-audit` command still compares the contents of two specific wheel archives.
