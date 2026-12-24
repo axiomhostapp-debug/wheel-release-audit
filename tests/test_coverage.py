@@ -78,3 +78,26 @@ class Coverage(unittest.TestCase):
         result = self.torch("py2.py3-none-any")
         self.assertEqual(result.returncode, 2)
         self.assertIn("uncompressed wheel tag", result.stderr)
+
+    def test_pyarrow_older_python_loss_and_free_threaded_gain(self):
+        targets = (
+            ("3.10.19", "cp310-cp310-manylinux_2_28_x86_64", "lost", "unavailable", 3),
+            ("3.15.0", "cp315-cp315t-manylinux_2_28_x86_64", "gained", "retained", 0),
+            ("3.13.12", "cp313-cp313-manylinux_2_28_x86_64", "retained", "retained", 0),
+        )
+        for python, tag, first, second, first_code in targets:
+            for old, new, status, code in (
+                ("25.0.1", "26.0.1", first, first_code),
+                ("26.0.1", "27.0.0", second, 0),
+            ):
+                with self.subTest(python=python, old=old, new=new):
+                    result = self.run_cli(f"pyarrow-{old}.json", f"pyarrow-{new}.json", tag, python=python)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report["status"], status)
+                    for side, version in (("before", old), ("after", new)):
+                        expected = (python == "3.13.12"
+                                    or (python == "3.10.19" and version == "25.0.1")
+                                    or (python == "3.15.0" and version != "25.0.1"))
+                        self.assertEqual(report[side]["eligible"],
+                                         [f"pyarrow-{version}-{tag}.whl"] if expected else [])

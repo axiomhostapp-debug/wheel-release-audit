@@ -1,0 +1,18 @@
+{
+  "info": {
+    "name": "requests",
+    "version": "2.32.0"
+  },
+  "urls": [
+    {
+      "filename": "requests-2.32.0-py3-none-any.whl",
+      "packagetype": "bdist_wheel",
+      "requires_python": ">=3.8",
+      "yanked": true
+    },
+    {
+      "filename": "requests-2.32.0.tar.gz",
+      "packagetype": "sdist"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "pyarrow-25.0.1.json": {
+    "captured": "2026-12-23",
+    "file_entries": 43,
+    "projection_sha256": "ca596b2e536c67be468e7c9a223326db19b68feffcb1e90df2ff60bbf003d1d2",
+    "source": "https://pypi.org/pypi/pyarrow/25.0.1/json",
+    "source_sha256": "bce818a535eae56bc3dc982a3dfcdce7b79b27ca22a2417a90bffbfd7a677bbf"
+  },
+  "pyarrow-26.0.1.json": {
+    "captured": "2026-12-23",
+    "file_entries": 50,
+    "projection_sha256": "1aa92f00fd0ade736e5c89424b47e008c3d22e8e7a3f24ed672d87632aec8605",
+    "source": "https://pypi.org/pypi/pyarrow/26.0.1/json",
+    "source_sha256": "1793d0d15ecb847b02f4f0637c0296c72322960ccae1cf86ebc0b275a06bd550"
+  },
+  "pyarrow-27.0.0.json": {
+    "captured": "2026-12-23",
+    "file_entries": 50,
+    "projection_sha256": "06ccd129eeea3a7af843bdc8c2ced601e2184979e5a016dd6f6f3fd7a9678a78",
+    "source": "https://pypi.org/pypi/pyarrow/27.0.0/json",
+    "source_sha256": "162b09c48724c2c578ca96c0e8fefd5d76bd4b852b609336eedc5f85f2654781"
+  },
+  "requests-2.32.0.json": {
+    "captured": "2026-12-23",
+    "file_entries": 2,
+    "projection_sha256": "b2b5a802407cb3e9a5c2cd7dc513977d42b74b7cff3b1369a7121ea030c7dcc2",
+    "source": "https://pypi.org/pypi/requests/2.32.0/json",
+    "source_sha256": "fcccf28f4c3ed07163d6df63bcdd823df8d9da2c953edd6496a4e43d93d9d716"
+  },
+  "requests-2.32.2.json": {
+    "captured": "2026-12-23",
+    "file_entries": 2,
+    "projection_sha256": "97bb7b76bdee905e60242927420c1f2e801eadb5d00e48062e0a80ea4957fe52",
+    "source": "https://pypi.org/pypi/requests/2.32.2/json",
+    "source_sha256": "24359b7e664875fd9cf2160b3614aa965094238d1fa94bee1ac8f1d7d5cfb890"
+  },
+  "torch-2.2.2.json": {
+    "captured": "2026-12-23",
+    "file_entries": 25,
+    "projection_sha256": "972514962b383cb6171dbba2c1c86c3577baea1e00d989b3a6fed292652b2b92",
+    "source": "https://pypi.org/pypi/torch/2.2.2/json",
+    "source_sha256": "83def4a65b9f1675444217025896b7239533267653966888080160764cbd7c3b"
+  },
+  "torch-2.3.0.json": {
+    "captured": "2026-12-23",
+    "file_entries": 20,
+    "projection_sha256": "fc5cff47faea6e1b90ce47f4b0e313e79c374c6f8ab3de220f7776a505b1ecc0",
+    "source": "https://pypi.org/pypi/torch/2.3.0/json",
+    "source_sha256": "594d7bcf3c5031eb482dcf0bba59cf0867de7b8918cc65c0b38f62749f83eb36"
+  }
+}
