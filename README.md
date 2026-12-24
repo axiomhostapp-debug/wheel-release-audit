@@ -113,10 +113,11 @@ determine the legal license. An added expression does not prove relicensing.
 
 ```sh
 python tests/fetch_wheels.py
+python tests/fetch_inventories.py
 python -m unittest discover -s tests -v
 ```
 
-The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of thirteen published wheels. No upstream binaries are bundled. After downloading, the tests and CLI run offline. The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
+The [fixture manifest](tests/fixtures/provenance.json) pins the SHA-256 hashes and PyPI file URLs of seventeen published wheels. No upstream binaries are bundled. The [inventory manifest](tests/fixtures/inventory-provenance.json) records seven frozen PyPI version inventories, their capture dates, original response hashes and projection hashes. Each projection preserves release identity and the filename and package type of every file, plus each wheel’s file-level Requires-Python and yank flag. Tests no longer depend on mutable live PyPI JSON. After downloading the hash-pinned wheels, the tests and CLI run offline. To check current PyPI metadata without overwriting fixtures, run `python tests/fetch_inventories.py --compare-live`. A raw-response change alone is reported separately from a changed projection; exit status 3 indicates changed projected metadata. See [the inventory QA notes](docs/frozen-inventories.md). The actual wheel formats are described in the [Python Packaging User Guide](https://packaging.python.org/en/latest/specifications/binary-distribution-format/).
 
 ### Check command changes before upgrading
 
