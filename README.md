@@ -160,3 +160,5 @@ Give one exact Python version and the accepted wheel tags for **one** target. Re
 The report shows eligible wheel filenames, matching files excluded because they were yanked or declared an incompatible Python version, and whether coverage was retained, lost, gained, or unavailable in both releases. A missing file-level Python restriction is treated as no declared restriction. Source archives, other indexes, dependencies, and whether code runs after installation are outside the check.
 
 The command exits with status 3 only for a loss with `--fail-on-loss`. It exits with status 2 for invalid input. The existing `wheel-audit` command still compares the contents of two specific wheel archives.
+
+For a release where a wheel arrived later, see the [verified lxml release-day coverage case study](docs/lxml-release-day-coverage.md). It reconstructs date-filtered inventories from current PyPI metadata and checks three deployment targets at two cutoffs.
