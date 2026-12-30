@@ -1,0 +1,18 @@
+{
+  "info": {
+    "name": "opensoundscape",
+    "version": "0.13.4"
+  },
+  "urls": [
+    {
+      "filename": "opensoundscape-0.13.4-py3-none-any.whl",
+      "packagetype": "bdist_wheel",
+      "requires_python": "!=3.11.0,<3.14,>=3.10",
+      "yanked": false
+    },
+    {
+      "filename": "opensoundscape-0.13.4.tar.gz",
+      "packagetype": "sdist"
+    }
+  ]
+}

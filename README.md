@@ -162,3 +162,5 @@ The report shows eligible wheel filenames, matching files excluded because they 
 The command exits with status 3 only for a loss with `--fail-on-loss`. It exits with status 2 for invalid input. The existing `wheel-audit` command still compares the contents of two specific wheel archives.
 
 For a release where a wheel arrived later, see the [verified lxml release-day coverage case study](docs/lxml-release-day-coverage.md). It reconstructs date-filtered inventories from current PyPI metadata and checks three deployment targets at two cutoffs.
+
+For an unchanged wheel tag that became ineligible, see the [OpenSoundscape yank and Python patch-version case study](docs/opensoundscape-wheel-eligibility.md). It uses three frozen inventories and seven reproducible checks, including a target that remains unavailable even though the loss gate returns zero.

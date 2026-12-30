@@ -1,0 +1,23 @@
+{
+  "opensoundscape-0.13.2.json": {
+    "captured_utc": "2026-12-29T00:07:41Z",
+    "file_entries": 2,
+    "projection_sha256": "05f0706790a44365fbbdf02cfbe41027c9c25a5e3e3b8130a6253bd0865fc861",
+    "source": "https://pypi.org/pypi/opensoundscape/0.13.2/json",
+    "source_sha256": "e52d7c0e3a1696b96be67da5e200ca50fb2be61c6c4ac64c6a9367dac6e8588b"
+  },
+  "opensoundscape-0.13.3.json": {
+    "captured_utc": "2026-12-29T00:07:41Z",
+    "file_entries": 2,
+    "projection_sha256": "2216390d5169a742715ecea4166efb4a7f0ee91b77344f19b5a98f6e58251d6b",
+    "source": "https://pypi.org/pypi/opensoundscape/0.13.3/json",
+    "source_sha256": "edb5f79013c3a656414e8b37ffa23532eedc50b345efbf841c688efc48d49dbc"
+  },
+  "opensoundscape-0.13.4.json": {
+    "captured_utc": "2026-12-29T00:07:41Z",
+    "file_entries": 2,
+    "projection_sha256": "ed24b95dc31f64bf2b1c74b19d19c3edb20e36cd3e36e724a84a123b67a637ce",
+    "source": "https://pypi.org/pypi/opensoundscape/0.13.4/json",
+    "source_sha256": "0225e469ae5f793b1afc4dd1befbfcfdd786bf62654a71d0edb33585578eb6dd"
+  }
+}
